@@ -43,17 +43,30 @@ class DetectorSettings:
     # is on. 20 kept every tag a 1.0 decimation run found, at ~1/3 the CPU.
     min_cluster_pixels: int = 20
     # "cpu" = WPILib's detector. "cuda" = the GPU detector (Jetson; see cuda_detector.py),
-    # which falls back to the CPU one if it can't run.
+    # which falls back to the CPU one if it can't run. "napa" = NAPA on the CPU
+    # (napa_detector.py), which falls back to WPILib's if napa-vision isn't installed.
     backend: str = "cpu"
     cuda_library: str = ""  # path to libapriltag_gpu_capi.so; empty = look next to the code
+    # "napa" backend (optional `pip install napa-vision`): the smallest tag side, in pixels,
+    # it's guaranteed to sample. NAPA's own default, 32, missed half the 16-24 px tags on
+    # real FRC frames; 16 found 98% of the tags full-resolution AprilTag found.
+    napa_min_tag_px: int = 16
 
 
 def make_detector(ds: DetectorSettings, log=print):
     cpu = _make_cpu_detector(ds)
     if ds.backend == "cpu":
         return cpu
+    if ds.backend == "napa":
+        try:
+            from napa_detector import NapaBackend
+
+            return NapaBackend(ds.family, ds.napa_min_tag_px)
+        except ImportError:
+            log("napa detector: napa-vision isn't installed (pip install napa-vision) -- using the CPU detector")
+            return cpu
     if ds.backend != "cuda":
-        raise ValueError(f'detector backend must be "cpu" or "cuda", not {ds.backend!r}')
+        raise ValueError(f'detector backend must be "cpu", "cuda" or "napa", not {ds.backend!r}')
     from cuda_detector import CudaDetector
 
     return CudaDetector(ds, cpu.getConfig(), cpu.getQuadThresholdParameters(),

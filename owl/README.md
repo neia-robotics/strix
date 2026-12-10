@@ -16,6 +16,7 @@ owl/                      copy this folder to the coprocessor
   camera_process.py       one camera's capture, detection and pose solve (its own process, so its own CPU core)
   pose_solver.py          multi-tag SQPNP and single-tag IPPE solves, filters, standard deviation factor
   cuda_detector.py        optional GPU tag detection on a Jetson (falls back to the CPU detector)
+  napa_detector.py        optional NAPA tag detection on the CPU (needs napa-vision; falls back to WPILib's)
   config.py               loads config.json and calibrations (also reads PhotonVision calibration exports)
   settings.py             live settings from the web page and NetworkTables, and saving to config.json
   pipelines.py            named per-camera pipelines (sets of camera, detector and filter settings)
@@ -323,6 +324,26 @@ On the GPU:
 If the library is missing, the resolution is unsupported (a side over 2048 px) or the detector reports an error, that camera logs why and continues on the CPU detector. The stream overlay and the coprocessor tab show which detector each camera is using. If the GPU detector crashes the camera process, Owl restarts that camera on the CPU and keeps it there until Owl itself restarts. Capture errors and restarts for stalled cameras keep the configured detector.
 
 The GPU library must be built from this checkout (C API version 2). Owl refuses older version 1 builds and uses the CPU instead.
+
+### NAPA detector (optional)
+
+Set `"backend": "napa"` in the `detector` section to use [NAPA](https://github.com/zwatx/NAPA) by Zachary Wilson. NAPA is a CPU detector that samples a sparse grid of pixels to find likely tags, then works at full resolution only on those tags. It isn't in `requirements.txt`. Install it into Owl's venv with `pip install napa-vision==0.5.1`, or copy its wheel over with the others. If it isn't installed, a `napa` camera logs why and runs WPILib's detector, and the page shows "napa requested, running wpilib cpu".
+
+`napa_min_tag_px` (default 16, range 8 to 256) is the smallest tag side, in pixels, that NAPA is guaranteed to sample. NAPA's own default is 32, which found only half the tags between 16 and 24 px on real frames. `quad_decimate`, `num_threads`, `refine_edges` and `min_cluster_pixels` don't apply to NAPA. It corrects up to 2 bits, as WPILib's detector does, and Owl's `max_hamming` filter (default 0) still decides which tags are used.
+
+We measured it on NEIA's Jetson Orin Nano (MAXN_SUPER) with 600 real FRC frames from [wt200999/apriltag-dataset](https://huggingface.co/datasets/wt200999/apriltag-dataset), mostly match and robot-reveal video at 1920×1080 and 640×360, holding 1,201 labelled tags. Owl was running on the same Jetson during the test. NAPA uses one CPU core.
+
+| Detector | ms per frame, 1920×1080 (median) | ms per frame, 640×360 (median) | Labelled tags found | Found and passed Owl's filters |
+|---|---:|---:|---:|---:|
+| WPILib, decimate 2, 4 threads | 22.0 | 5.2 | 78.8% | 76.4% |
+| WPILib, decimate 1, 4 threads | 52.6 | 13.8 | 98.7% | 94.3% |
+| GPU detector | 14.8 | 4.3 | 78.8% | 76.4% |
+| NAPA, `napa_min_tag_px` 32 | 1.3 | 0.3 | 72.9% | 71.0% |
+| NAPA, `napa_min_tag_px` 16 | 6.7 | 1.0 | 98.3% | 94.0% |
+
+The dataset's labels came from full-resolution AprilTag, so the decimate 1 row is mostly scoring itself, and a tag the labels missed counts against nobody. NAPA at 16 also returned 58 unlabelled tags that pass Owl's filters. We looked at six of them, and all six were real tags the labels had missed. NAPA's corners are a little further from the labels than WPILib's: the worst corner of each tag was off by 0.22 px (median) and 0.80 px (95th percentile), against 0.16 px and 0.47 px for decimate 2. NAPA's own documentation lists heavy motion blur as its least accurate case. These are other teams' compressed video frames, so check NAPA on your own camera before relying on it.
+
+NAPA is GPL-3.0 and asks for credit to its author (see its NOTICE). Strix doesn't include NAPA's code and only imports it when it's installed, but Strix's MIT license doesn't cover NAPA. Anyone who distributes Owl together with NAPA, for example on a prebuilt SD card image, has to follow the GPL for that combined copy.
 
 ## What's been verified
 

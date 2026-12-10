@@ -331,6 +331,8 @@ class CameraWorker:
     def detector_text(self) -> str:
         if self.det_settings.backend == "cpu":
             return "cpu (wpilib)"
+        if self.det_settings.backend == "napa":
+            return "napa (cpu)" if self._napa_running() else "napa requested, running wpilib cpu"
         det = self.detector
         return f"{det.backend} on gpu" if det.on_gpu else "cuda requested, running on cpu"
 
@@ -689,5 +691,11 @@ class CameraWorker:
     def _detector_hud(self) -> str:
         if self.det_settings.backend == "cpu":
             return f"decimate {self.det_settings.quad_decimate:g}"
+        if self.det_settings.backend == "napa":
+            return (f"napa min tag {self.det_settings.napa_min_tag_px}px" if self._napa_running()
+                    else "napa missing (wpilib cpu)")
         det = self.detector
         return f"{det.backend} detector" if det.on_gpu else "cuda detector off (on cpu)"
+
+    def _napa_running(self) -> bool:
+        return getattr(self.detector, "backend", "") == "napa"
