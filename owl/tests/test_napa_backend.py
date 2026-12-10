@@ -72,6 +72,64 @@ def test_napa_missing_falls_back_to_wpilib(monkeypatch):
     assert logged and 'napa-vision' in logged[0]
 
 
+def _fake_napa(monkeypatch, detect):
+    """A stand-in napa_vision whose detector runs `detect`, so these tests don't need NAPA."""
+    import sys
+    import types
+
+    mod = types.ModuleType('napa_vision')
+    mod.__version__ = '0.0-test'
+
+    class NapaDetector:
+        def __init__(self, **kw):
+            self.kw = kw
+            self.calls = 0
+
+        def detect(self, gray):
+            self.calls += 1
+            return detect(gray)
+
+    mod.NapaDetector = NapaDetector
+    monkeypatch.setitem(sys.modules, 'napa_vision', mod)
+
+
+def test_napa_error_switches_camera_to_wpilib(monkeypatch):
+    def boom(gray):
+        raise RuntimeError('bad frame')
+
+    _fake_napa(monkeypatch, boom)
+    logged = []
+    det = make_detector(DetectorSettings(backend='napa', napa_min_tag_px=16), log=logged.append)
+    assert det.backend == 'napa' and det.version == '0.0-test'
+    assert det._det.kw['min_tag_px'] == 16 and det._det.kw['max_hamming'] == 2
+    img, _ = supersampled_tag(seed=1)
+    found = det.detect(img)  # NAPA raises; WPILib's detector answers this frame
+    assert [d.getId() for d in found] == [7]
+    assert det.backend == 'cpu' and 'bad frame' in det.failure
+    assert any('until Owl restarts' in m for m in logged)
+    det.detect(img)
+    assert det._det.calls == 1  # NAPA isn't tried again
+
+
+def test_napa_load_logs_version(monkeypatch):
+    _fake_napa(monkeypatch, lambda gray: [])
+    logged = []
+    make_detector(DetectorSettings(backend='napa', napa_min_tag_px=22), log=logged.append)
+    assert any('napa-vision 0.0-test' in m and '22 px' in m for m in logged)
+
+
+def test_native_crash_restarts_napa_and_cuda_on_cpu():
+    import signal
+    from recovery import detector_crashed
+
+    for backend in ('napa', 'cuda'):
+        assert detector_crashed(backend, -signal.SIGSEGV)
+        assert detector_crashed(backend, -signal.SIGABRT)
+        assert not detector_crashed(backend, 1)  # a Python exit isn't a native crash
+        assert not detector_crashed(backend, None)
+    assert not detector_crashed('cpu', -signal.SIGSEGV)
+
+
 def test_napa_settings_are_validated(tmp_path):
     raw = json.loads(Path(CONFIG).read_text())
     raw['detector'].update(backend='napa', napa_min_tag_px=4)

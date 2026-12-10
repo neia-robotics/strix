@@ -61,9 +61,10 @@ def make_detector(ds: DetectorSettings, log=print):
         try:
             from napa_detector import NapaBackend
 
-            return NapaBackend(ds.family, ds.napa_min_tag_px)
+            return NapaBackend(ds.family, ds.napa_min_tag_px, cpu_factory=lambda: cpu, log=log)
         except ImportError:
-            log("napa detector: napa-vision isn't installed (pip install napa-vision) -- using the CPU detector")
+            log("napa detector: napa-vision isn't installed (pip install -r requirements-napa.txt) "
+                "-- using the CPU detector")
             return cpu
     if ds.backend != "cuda":
         raise ValueError(f'detector backend must be "cpu", "cuda" or "napa", not {ds.backend!r}')

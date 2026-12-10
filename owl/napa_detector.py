@@ -10,7 +10,7 @@ of the top-left pixel. Upstream AprilTag, and so WPILib, puts (0, 0) at that pix
 top-left corner. So corner k here is NAPA's corner PERMUTATION[k] plus half a pixel.
 
 NAPA is GPL-3.0 (with a credit term: see its NOTICE). It's an optional install
-(`pip install napa-vision`), not in requirements.txt.
+(`pip install -r requirements-napa.txt`), not in requirements.txt.
 """
 
 from __future__ import annotations
@@ -57,14 +57,38 @@ class NapaDetection:
 
 
 class NapaBackend:
-    backend = "napa"
+    """detect(gray) with NAPA, or with `cpu_factory()`'s detector once NAPA raises.
+
+    A Python-level error from NAPA switches this camera to WPILib's detector until Owl
+    restarts, instead of killing the camera process on every such frame. A native crash
+    kills the process; main.py then restarts the camera on the CPU (recovery.py).
+    """
+
     on_gpu = False
 
-    def __init__(self, family: str = "tag36h11", min_tag_px: int = 16):
-        from napa_vision import NapaDetector  # optional dependency
+    def __init__(self, family: str = "tag36h11", min_tag_px: int = 16, cpu_factory=None, log=print):
+        import napa_vision  # optional dependency
 
+        self.backend = "napa"
+        self.version = getattr(napa_vision, "__version__", "unknown")
         self.min_tag_px = min_tag_px
-        self._det = NapaDetector(family=family, min_tag_px=int(min_tag_px), max_hamming=MAX_HAMMING)
+        self.failure: str | None = None
+        self._cpu_factory = cpu_factory
+        self._cpu = None
+        self._log = log
+        self._det = napa_vision.NapaDetector(family=family, min_tag_px=int(min_tag_px), max_hamming=MAX_HAMMING)
+        log(f"napa detector: napa-vision {self.version}, min tag {int(min_tag_px)} px")
 
     def detect(self, gray: np.ndarray):
-        return [NapaDetection(o) for o in self._det.detect(np.ascontiguousarray(gray))]
+        if self._cpu is not None:
+            return self._cpu.detect(gray)
+        try:
+            return [NapaDetection(o) for o in self._det.detect(np.ascontiguousarray(gray))]
+        except Exception as e:  # noqa: BLE001 -- any NAPA error ends NAPA for this camera
+            if self._cpu_factory is None:
+                raise
+            self.failure = f"{type(e).__name__}: {e}"
+            self._log(f"napa detector: {self.failure} -- using the CPU detector until Owl restarts")
+            self._cpu = self._cpu_factory()
+            self.backend = "cpu"
+            return self._cpu.detect(gray)

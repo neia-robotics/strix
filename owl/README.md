@@ -199,7 +199,7 @@ In `config.json`, a camera's pipelines are a `pipelines` list plus `pipeline`, t
 
 ### Camera status in NetworkTables
 
-Each camera's status is under `/Vision/cameras/<name>/` in NetworkTables: `fps`, `processMs`, `tagFps`, `connected`, `lastReject`, and `robotPose` (a plain Pose3d you can drag onto AdvantageScope's field view). The robot reads `/Vision/observations`.
+Each camera's status is under `/Vision/cameras/<name>/` in NetworkTables: `fps`, `processMs`, `tagFps`, `connected`, `lastReject`, `detector` (the detector the camera is actually running, such as `cuda on gpu`, `napa (cpu)` or `napa failed, running wpilib cpu`), and `robotPose` (a plain Pose3d you can drag onto AdvantageScope's field view). The robot reads `/Vision/observations`.
 
 ## 6. Run on boot
 
@@ -327,7 +327,9 @@ The GPU library must be built from this checkout (C API version 2). Owl refuses 
 
 ### NAPA detector (optional)
 
-Set `"backend": "napa"` in the `detector` section to use [NAPA](https://github.com/zwatx/NAPA) by Zachary Wilson. NAPA is a CPU detector that samples a sparse grid of pixels to find likely tags, then works at full resolution only on those tags. It isn't in `requirements.txt`. Install it into Owl's venv with `pip install napa-vision==0.5.1`, or copy its wheel over with the others. If it isn't installed, a `napa` camera logs why and runs WPILib's detector, and the page shows "napa requested, running wpilib cpu".
+Set `"backend": "napa"` in the `detector` section to use [NAPA](https://github.com/zwatx/NAPA) by Zachary Wilson. NAPA is a CPU detector that samples a sparse grid of pixels to find likely tags, then works at full resolution only on those tags. It isn't in `requirements.txt`. Install the tested version into Owl's venv with `venv/bin/pip install -r requirements-napa.txt`. For a coprocessor with no internet, download its wheel with the others (`pip download -r requirements-napa.txt -d wheels`) and install from `wheels` the same way. Owl logs the NAPA version each camera loads.
+
+If NAPA isn't installed, a `napa` camera logs why and runs WPILib's detector. If NAPA raises an error on a frame, that camera switches to WPILib's detector until Owl restarts. If NAPA crashes the camera process, Owl restarts the camera on WPILib's detector, as it does after a GPU detector crash. The page, the stream overlay and the camera's `detector` topic in NetworkTables all show when a camera is running WPILib's detector instead of NAPA.
 
 `napa_min_tag_px` (default 16, range 8 to 256) is the smallest tag side, in pixels, that NAPA is guaranteed to sample. NAPA's own default is 32, which found only half the tags between 16 and 24 px on real frames. `quad_decimate`, `num_threads`, `refine_edges` and `min_cluster_pixels` don't apply to NAPA. It corrects up to 2 bits, as WPILib's detector does, and Owl's `max_hamming` filter (default 0) still decides which tags are used.
 

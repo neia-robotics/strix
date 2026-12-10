@@ -318,7 +318,8 @@ class CameraWorker:
         return {"name": self.cam.name, "cameras": self.peers, "values": ui["values"],
                 "stats": ui["stats"], "ranges": ui["ranges"], "modes": ui["modes"],
                 "calibration": cal_state, "calib_info": self.calib_info,
-                "calib_msg": self.calib_msg, "detector": self.detector_text()}
+                "calib_msg": self.calib_msg, "detector": self.detector_text(),
+                "napa_active": self._napa_running()}
 
     def system_info(self):
         """/api/system: this coprocessor's stats, plus what the main process reports
@@ -332,7 +333,11 @@ class CameraWorker:
         if self.det_settings.backend == "cpu":
             return "cpu (wpilib)"
         if self.det_settings.backend == "napa":
-            return "napa (cpu)" if self._napa_running() else "napa requested, running wpilib cpu"
+            if self._napa_running():
+                return "napa (cpu)"
+            if getattr(self.detector, "failure", None):
+                return "napa failed, running wpilib cpu"
+            return "napa not installed, running wpilib cpu"
         det = self.detector
         return f"{det.backend} on gpu" if det.on_gpu else "cuda requested, running on cpu"
 
@@ -587,7 +592,7 @@ class CameraWorker:
         viewers = sum(ch.clients for ch in stream.channels.values()) if stream else 0
         self.out_queue.put(("stats", self.cam.id, grabber.healthy(now), self.fps_shown, self.proc_shown,
                             self.tagged / dt, (enc - self.encoded_at_stats) / dt, viewers,
-                            self.last_reject, self.initialized))
+                            self.last_reject, self.initialized, self.detector_text()))
         self.encoded_at_stats = enc
         pose_txt = ""
         if self.last_res is not None:
@@ -692,8 +697,9 @@ class CameraWorker:
         if self.det_settings.backend == "cpu":
             return f"decimate {self.det_settings.quad_decimate:g}"
         if self.det_settings.backend == "napa":
-            return (f"napa min tag {self.det_settings.napa_min_tag_px}px" if self._napa_running()
-                    else "napa missing (wpilib cpu)")
+            if self._napa_running():
+                return f"napa min tag {self.det_settings.napa_min_tag_px}px"
+            return "napa failed (wpilib cpu)" if getattr(self.detector, "failure", None) else "napa missing (wpilib cpu)"
         det = self.detector
         return f"{det.backend} detector" if det.on_gpu else "cuda detector off (on cpu)"
 

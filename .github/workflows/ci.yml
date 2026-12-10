@@ -22,6 +22,13 @@ jobs:
       - name: Synthetic pose test
         working-directory: owl
         run: python test_synthetic.py
+      # Everything above runs without NAPA (the fallback path); now with the pinned NAPA.
+      - run: pip install -r owl/requirements-napa.txt
+      - name: Owl tests with NAPA installed
+        run: python -m pytest -q owl/tests
+      - name: Synthetic pose test, NAPA backend
+        working-directory: owl
+        run: python test_synthetic.py --backend napa
       - name: Coprocessor stats read from /proc
         working-directory: owl
         run: |

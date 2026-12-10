@@ -973,8 +973,23 @@ for (const g of SPEC) {
   const h = document.createElement("h2");
   h.innerHTML = `<span>${g.group}</span><small>${g.note}</small>`;
   sec.appendChild(h);
+  sec.dataset.group = g.group;
   for (const it of g.items) sec.appendChild(buildRow(it));
+  if (g.group === "detector") {  // NAPA ignores quad decimate and min cluster pixels
+    const note = document.createElement("div");
+    note.className = "hint napa-note"; note.hidden = true;
+    note.textContent = "this camera runs NAPA, which doesn't use these settings. napa_min_tag_px in config.json sets its range.";
+    sec.appendChild(note);
+  }
   subpages[g.tab].appendChild(sec);
+}
+function showDetectorGroup(napa) {
+  const sec = document.querySelector('section[data-group="detector"]');
+  if (!sec) return;
+  for (const el of sec.children) {
+    if (el.tagName === "H2") continue;
+    el.hidden = el.classList.contains("napa-note") ? !napa : napa;
+  }
 }
 let sub = "input";
 function showSub(name) {
@@ -1727,6 +1742,7 @@ async function poll() {
       controls[k].set(vals[k]);
     }
     showBoard(vals);
+    showDetectorGroup(!!s.napa_active);
 
     const st = vals._status || "–";
     $("status").textContent = st;
