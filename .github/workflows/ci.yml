@@ -68,6 +68,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"  # runs Gradle; the build downloads JDK 17 or 25 as needed
+      # Keep Gradle's downloads (dependencies, the wrapper, toolchain JDKs) between runs.
+      # Without this every run fetches everything from Maven Central, which rate-limits
+      # CI runners (HTTP 429) and fails the build. Keyed per season: their WPILib
+      # dependencies differ.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.gradle/jdks
+          key: gradle-${{ runner.os }}-${{ matrix.season }}-${{ hashFiles('tusk/java/*.gradle', 'tusk/java/gradle.properties', 'tusk/java/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-${{ matrix.season }}-
       - name: Build and test
         working-directory: tusk/java
         run: ./gradlew build exportSources -PwpilibYear=${{ matrix.season }}
