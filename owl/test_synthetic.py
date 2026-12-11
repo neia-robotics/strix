@@ -5,6 +5,8 @@ No cameras needed. Run on your laptop or the Orange Pi:
     python3 test_synthetic.py
 On the Jetson, check the GPU detector against the CPU one on the same frames:
     python3 test_synthetic.py --backend cuda [--cuda-library /path/to/libapriltag_gpu_capi.so]
+With napa-vision installed, check NAPA the same way:
+    python3 test_synthetic.py --backend napa
 Validates the corner ordering and all the coordinate-frame math before you touch hardware.
 """
 
@@ -96,7 +98,7 @@ def compare_to_cpu(detections, cpu_detections, diffs: dict) -> None:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--backend", default="cpu", choices=["cpu", "cuda"])
+    ap.add_argument("--backend", default="cpu", choices=["cpu", "cuda", "napa"])
     ap.add_argument("--cuda-library", default="")
     args = ap.parse_args()
 
@@ -161,7 +163,11 @@ def main():
     worst = max((r[0] for rows in results.values() for r in rows), default=99)
     assert ids_ok and total >= 20 and worst < 0.25, "Synthetic test FAILED"
     if cpu_det is not None:
-        assert det.on_gpu, "the cuda backend fell back to the CPU detector (see the log above)"
+        if args.backend == "cuda":
+            assert det.on_gpu, "the cuda backend fell back to the CPU detector (see the log above)"
+        else:
+            assert getattr(det, "backend", "") == args.backend, \
+                f"the {args.backend} backend fell back to the CPU detector (see the log above)"
         c, m = np.array(diffs["corner_px"]), np.array(diffs["margin"])
         print(f"{det.backend} backend vs CPU detector on {len(c)} shared tags: corner diff median "
               f"{np.median(c):.3f} px, max {c.max():.3f} px | margin diff max {m.max():.2f} | "

@@ -29,7 +29,7 @@ import time
 import admin
 from config import load_config, write_config
 from network import apply_system, ethernet_interfaces, nt_target_text, parse_nt_target, system_support, validate_network
-from recovery import needs_restart, needs_cpu_fallback
+from recovery import detector_crashed, needs_restart
 
 
 def local_ips() -> list[str]:
@@ -229,6 +229,9 @@ def main():
             "streamFps": t.getDoubleTopic("streamFps").publish(),
             "streamViewers": t.getIntegerTopic("streamViewers").publish(),
             "lastReject": t.getStringTopic("lastReject").publish(),
+            # The detector this camera is really running, so the drive team can see a
+            # silent fallback to WPILib's CPU detector from the dashboard.
+            "detector": t.getStringTopic("detector").publish(),
             # Same pose as in the batched topic, as a plain Pose3d so AdvantageScope can
             # drag it straight onto a field view. Debug only; the robot reads the batch.
             "robotPose": t.getStructTopic("robotPose", Pose3d).publish(),
@@ -331,7 +334,7 @@ def main():
         if msg[0] == "obs":
             batch.append(msg[1])
         elif msg[0] == "stats":
-            _, cam_id, connected, fps, proc_ms, tag_fps, stream_fps, viewers, reject, initialized = msg
+            _, cam_id, connected, fps, proc_ms, tag_fps, stream_fps, viewers, reject, initialized, detector = msg
             last_seen[cam_id] = time.monotonic()
             if initialized:
                 reported.add(cam_id)
@@ -339,6 +342,9 @@ def main():
             p["connected"].set(bool(connected)); p["fps"].set(fps); p["processMs"].set(proc_ms)
             p["tagFps"].set(tag_fps); p["streamFps"].set(stream_fps)
             p["streamViewers"].set(viewers); p["lastReject"].set(reject)
+            if cam_id in cpu_only:
+                detector += f" (after a {cfg.detector.backend} crash)"
+            p["detector"].set(detector)
         elif msg[0] == "set":  # from a camera's web settings page
             ok = settings.set_from_web(msg[1], msg[2])
             send_control(msg[1], {"_acks": [{"id": msg[3], "ok": ok, "status": settings.status_text}]})
@@ -434,14 +440,15 @@ def main():
                     stat_pubs[cam.id]["connected"].set(False)
                     stat_pubs[cam.id]["fps"].set(0)
                     old = procs[cam.id]
-                    native_failure = needs_cpu_fallback(old.exitcode)
+                    # Inspect the exit code BEFORE terminate/kill, which would mask it.
+                    native_failure = detector_crashed(cfg.detector.backend, old.exitcode)
                     if old.is_alive():
                         old.terminate()
                     old.join(timeout=.5)
                     if old.is_alive():
                         old.kill()
                         old.join(timeout=.5)
-                    if cfg.detector.backend == "cuda" and native_failure:
+                    if native_failure:
                         cpu_only.add(cam.id)
                     print(f"[{cam.name}] process died or stalled; restarting"
                           + (" on CPU" if cam.id in cpu_only else ""), flush=True)

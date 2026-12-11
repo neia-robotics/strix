@@ -20,6 +20,7 @@ Exact source commits are in `native/gpu_detector/UPSTREAM.md`.
 | NVIDIA CCCL 2.3.2 (CUB, Thrust, libcudacxx) | `native/gpu_detector` | Apache-2.0 with LLVM exception |
 | WPILib / RobotPy | Owl, Tusk | BSD-3-Clause |
 | OpenCV | Owl | Apache-2.0 |
+| NAPA (`napa-vision`, [zwatx/NAPA](https://github.com/zwatx/NAPA)) by Zachary Wilson, optional, not in `requirements.txt` | Owl's `napa` detector backend | GPL-3.0-only, with a credit term (see NAPA's NOTICE). Distributing Owl together with NAPA puts that copy under the GPL. |
 
 ## Ideas borrowed (no code copied)
 

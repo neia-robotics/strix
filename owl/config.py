@@ -201,8 +201,9 @@ def load_config(path: str) -> AppConfig:
     for key in ("quad_decimate", "min_cluster_pixels"):
         setattr(det, key, setting(key, getattr(det, key)))
     det.num_threads = number("num_threads", det.num_threads, 1, 256, integer=True)
-    if det.backend not in ("cpu", "cuda") or det.family not in ("tag36h11", "tag16h5"):
+    if det.backend not in ("cpu", "cuda", "napa") or det.family not in ("tag36h11", "tag16h5"):
         raise ValueError("unsupported detector backend or tag family")
+    det.napa_min_tag_px = number("napa_min_tag_px", det.napa_min_tag_px, 8, 256, integer=True)
     for key in ("min_decision_margin", "max_single_tag_ambiguity", "max_tag_distance_m", "max_reprojection_error_px"):
         setattr(solver, key, setting(key, getattr(solver, key)))
     for key in ("tag_size_m", "field_border_margin_m", "max_z_error_m"):
